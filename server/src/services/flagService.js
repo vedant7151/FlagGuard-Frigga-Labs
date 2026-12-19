@@ -4,6 +4,15 @@ import { transition, InvalidTransitionError } from "../domain/lifecycle.js";
 
 export class MissingFlagError extends Error {}
 
+export async function flagDetail(key) {
+  const flag = await Flag.findOne({ key });
+  if (!flag) throw new MissingFlagError();
+  const recentWindows = await Flag.db.collection("metric_windows")
+    .find({ flagKey: key }, { projection: { _id: 0 } })
+    .sort({ windowStart: -1 }).limit(10).toArray();
+  return { ...publicFlag(flag), recentWindows };
+}
+
 export function publicFlag(document) {
   const { pendingAudit, _id, __v, ...data } = document.toObject();
   return data;

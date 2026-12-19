@@ -10,7 +10,7 @@ export function createApp(clientOrigin) {
   const app = express();
   app.disable("x-powered-by");
   app.use(helmet());
-  app.use(cors({ origin: [clientOrigin], methods: ["GET", "POST"] }));
+  app.use(cors({ origin: [clientOrigin], methods: ["GET", "POST", "PATCH", "DELETE"] }));
   app.use(express.json({ limit: "32kb" }));
 
   app.get("/api/health", (req, res) => {

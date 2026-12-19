@@ -40,8 +40,31 @@ curl -H 'Content-Type: application/json' -d '{"flagKey":"new-checkout-flow","con
 
 Clear plan and region, run again and note the bucket. Stop both processes with Ctrl+C, restart with `npm run dev` and repeat the same request. The bucket should stay the same.
 
+## Manage flags through the API
+
+These Bash examples create a draft, enable it, change the rollout and check the decision. Use a fresh key for each run because archived keys remain reserved.
+
+```sh
+api=http://127.0.0.1:5000/api
+flag="$api/flags/cart-demo"
+curl -H 'Content-Type: application/json' -d '{"key":"cart-demo","name":"Cart demo","controlValue":"old","treatmentValue":"new","fallbackValue":"safe","actor":"dev"}' "$api/flags"
+curl -H 'Content-Type: application/json' -d '{"targetState":"ACTIVE","actor":"dev","reason":"Start trial"}' "$flag/transition"
+curl -X PATCH -H 'Content-Type: application/json' -d '{"rolloutPercent":100,"actor":"dev"}' "$flag"
+curl "$api/evaluate?flag=cart-demo&userId=regular"
+curl "$api/flags?state=ACTIVE&criticality=non-critical&stale=false"
+curl "$flag"
+curl -H 'Content-Type: application/json' -d '{"targetState":"OFF","actor":"dev","reason":"End trial"}' "$flag/transition"
+curl -X DELETE -H 'Content-Type: application/json' -d '{"actor":"dev"}' "$flag"
+```
+
+The trial returns treatment `new` at 100%. OFF and ARCHIVED return fallback `safe`. DELETE archives the record. Flag detail includes the last trip and up to ten recent metric windows. The stale filter selects flags at full rollout for at least 30 continuous days.
+
+Use the transition endpoint for state changes. A TRIPPED flag requires `{"targetState":"CANARY","canaryStage":5,"acknowledgeTrip":true,"actor":"dev","reason":"Investigated trip"}`. Advancing to 25% and then ACTIVE requires a fresh healthy window at each stage. The server rejects missing evidence with HTTP 409. Automated telemetry is pending, so these promotions are demonstrated with test fixtures only. Clients cannot submit health counters.
+
+Flag changes queue audit events with the flag write. Pending events retry on server restart. Actor names are self-reported. Keep this unauthenticated API local.
+
 ## Checks and limits
 
-Run `npm test -w client` for UI tests and `npm run build` for the production client. The full `npm test` suite requires local MongoDB and clears the flags and workspaces collections in `flagguard_test`. Use a disposable test database.
+Run `npm test -w client` for UI tests and `npm run build` for the production client. Run `npm test -w server -- tests/integration/flags.test.js` for the management workflow or `npm test -w server` for all backend checks. Use a disposable local MongoDB database named `flagguard_test`. Tests clear flags, workspaces and audit records for the management fixtures. Server test files run sequentially to avoid overlapping cleanup.
 
 This unauthenticated demo is for local development with one workspace. Preview is read-only. It does not generate traffic or modify flags. Production hosting of the client needs an index.html fallback for /simulator.
