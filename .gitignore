@@ -5,3 +5,4 @@ coverage/
 .env.*
 !.env.example
 /pending.md
+/.code0/
