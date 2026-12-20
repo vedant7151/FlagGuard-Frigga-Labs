@@ -52,6 +52,7 @@ const flagSchema = new mongoose.Schema({
     consecutiveBreachesToTrip: { type: Number, min: 1, max: 10, default: 3, validate: Number.isInteger }
   },
   runtime: {
+    recoveryPaused: { type: Boolean, default: false },
     consecutiveBreaches: { type: Number, default: 0 },
     canaryHealthyWindows: { type: Number, default: 0 },
     sharedOutageDetected: { type: Boolean, default: false },

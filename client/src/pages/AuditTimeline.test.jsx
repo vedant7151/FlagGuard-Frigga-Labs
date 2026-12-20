@@ -18,6 +18,17 @@ const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const lastUrl = () => new URL(fetchPage.mock.lastCall[0], window.location.href);
 
+test("shows server correlations across pages without inferring causes", async () => {
+  const correlation = { changeRef: "abc123", summary: "Raised rollout", tripCount: 1 };
+  fetchPage.mockResolvedValueOnce(page([{ ...event, action: "AUTO_TRIPPED", isConfigChange: false, correlation }], "next"))
+    .mockResolvedValueOnce(page([{ ...event, correlation }]));
+  render(<App />);
+  await screen.findByText(/Preceding change/);
+  click("Load older events");
+  await screen.findByText(/Linked to 1 automatic trip/);
+  expect(screen.getAllByText(/abc123/)).toHaveLength(2);
+});
+
 beforeEach(() => {
   window.history.replaceState({}, "", "/audit");
   vi.stubGlobal("fetch", fetchPage.mockReset());

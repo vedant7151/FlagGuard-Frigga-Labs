@@ -1,31 +1,39 @@
-import { Flag } from "lucide-react";
+import { Flag, ScanEye, LayoutDashboard, Activity, History, Store } from "lucide-react";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import AuditTimeline from "./pages/AuditTimeline.jsx";
 import ControlOverview from "./pages/ControlOverview.jsx";
+import FlagDetail from "./pages/FlagDetail.jsx";
+import LiveTraffic from "./pages/LiveTraffic.jsx";
 import Simulator from "./pages/Simulator.jsx";
 
 export default function App() {
   return (
     <BrowserRouter>
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4 md:px-10">
-          <Link className="flex items-center gap-2 text-xl font-bold tracking-tight" to="/simulator">
-            <Flag className="rounded-lg bg-indigo-600 p-2 text-white" size={36} /> FlagGuard
+      <a className="skip" href="#workspace">Skip to content</a>
+      <header className="mast">
+        <div className="shell">
+          <Link className="brand" to="/simulator">
+            <Flag aria-hidden="true" size={34} fill="currentColor" /> FlagGuard
           </Link>
-          <span className="text-sm text-slate-600 sm:order-last">ShopFlow Storefront</span>
-          <nav className="flex flex-wrap gap-4 text-sm font-semibold text-slate-600 [&_a.active]:text-indigo-700">
-            <NavLink to="/simulator">Preview as User</NavLink>
-            <NavLink to="/overview">Control overview</NavLink>
-            <NavLink to="/audit">Audit timeline</NavLink>
+          <nav aria-label="Workspace">
+            <NavLink to="/simulator"><ScanEye />Preview as User</NavLink>
+            <NavLink to="/overview"><LayoutDashboard />Control overview</NavLink>
+            <NavLink to="/traffic"><Activity />Live traffic</NavLink>
+            <NavLink to="/audit"><History />Audit timeline</NavLink>
           </nav>
+          <span className="store"><Store size={17} />ShopFlow Storefront</span>
         </div>
       </header>
-      <Routes>
-        <Route path="/" element={<Navigate to="/simulator" replace />} />
-        <Route path="/simulator" element={<Simulator />} />
-        <Route path="/audit" element={<AuditTimeline />} />
-        <Route path="/overview" element={<ControlOverview />} />
-      </Routes>
+      <div id="workspace" tabIndex={-1}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/simulator" replace />} />
+          <Route path="/simulator" element={<Simulator />} />
+          <Route path="/audit" element={<AuditTimeline />} />
+          <Route path="/overview" element={<ControlOverview />} />
+          <Route path="/traffic" element={<LiveTraffic />} />
+          <Route path="/flags/:key" element={<FlagDetail />} />
+        </Routes>
+      </div>
     </BrowserRouter>
   );
 }

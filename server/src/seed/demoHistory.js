@@ -58,7 +58,10 @@ export function buildDemoHistory(now = new Date()) {
       acknowledged: recovering, acknowledgedBy: recovering ? "system" : null
     };
     audit("AUTO_TRIPPED", last.windowEnd, {
-      summary: last.triggerReason, before: { state: "WARNING" }, after: { state: "TRIPPED" },
+      summary: last.triggerReason, before: { state: "WARNING" },
+      after: { state: "TRIPPED", lastTripSnapshot: {
+        precedingChange: flag.lastTripSnapshot.precedingChange, windowStart: last.windowStart
+      } },
       metadata: { windowId: last._id, verdict: last.verdict }
     });
     if (recovering) {

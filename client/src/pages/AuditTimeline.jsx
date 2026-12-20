@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { History, SlidersHorizontal } from "lucide-react";
 import { listAuditEvents } from "../api/client.js";
+import IncidentExport from "../components/IncidentExport.jsx";
 
 const button = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50";
 const fields = [
@@ -26,6 +27,14 @@ function AuditEvent({ event }) {
         </time>
       </div>
       {event.summary && <p className="mt-2">{event.summary}</p>}
+      {event.correlation && (
+        <div className="mt-3 rounded-lg border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950">
+          <p className="font-semibold">{event.action === "AUTO_TRIPPED"
+            ? "Preceding change · " + (event.correlation.summary || "Configuration updated")
+            : "Linked to " + event.correlation.tripCount + " automatic trip(s)"}</p>
+          <p>Change reference {event.correlation.changeRef} · Timing alone does not establish cause.</p>
+        </div>
+      )}
       <p className="mt-1 text-sm text-slate-600">{event.actor} · {event.source}</p>
       {details.length > 0 && (
         <details className="mt-3">
@@ -100,6 +109,7 @@ export default function AuditTimeline() {
           </div>
         </div>
       </form>
+      <IncidentExport query={query} events={events} nextBefore={nextBefore} disabled={loading} />
       <section className="panel mt-6" aria-labelledby="history">
         <h2 id="history"><History /> Event history</h2>
         <div className="px-6 py-2">

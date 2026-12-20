@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../../src/app.js";
 import { connectDatabase, disconnectDatabase } from "../../src/config/db.js";
 import { Flag } from "../../src/models/Flag.js";
+import { MetricWindow } from "../../src/models/MetricWindow.js";
 import { AuditLog } from "../../src/models/AuditLog.js";
 import { Workspace } from "../../src/models/Workspace.js";
 import { demoFlags, seedDemo } from "../../src/seed/demo.js";
@@ -18,10 +19,11 @@ const url = path + "/" + demo.key;
 const workflow = "management-workflow";
 const recovery = "management-recovery";
 const overviewKeys = ["overview-old", "overview-new", "overview-canary"];
-const keys = [demo.key, workflow, recovery, ...overviewKeys];
+const keys = [demo.key, workflow, recovery, "paused-recovery", ...overviewKeys];
 
 async function cleanup() {
   if (mongoose.connection.name !== "flagguard_test") throw new Error("Unsafe database");
+  await MetricWindow.deleteMany({ flagKey: { $in: overviewKeys } });
   await Flag.deleteMany({ key: { $in: [...keys, ...demoFlags.map((flag) => flag.key)] } });
   await Workspace.deleteOne({ slug: "default" });
   await AuditLog.deleteMany({ flagKey: { $in: keys } });
@@ -52,16 +54,21 @@ test("overview adds only public rollout fields and shares the stale filter cutof
     { ...fixture, key: recent, atFullRolloutSince: daysAgo(29) },
     { ...fixture, key: canary, state: "CANARY", canaryStage: 5 }
   ]);
+  const sample = { requests: 100, errors: 0, p95LatencyMs: 100 };
+  await MetricWindow.insertMany([9, 0].map((errorDeltaPercent, i) => ({
+    flagKey: old, windowStart: new Date(i * 1000), windowEnd: new Date((i + 1) * 1000),
+    control: sample, treatment: { ...sample, errors: errorDeltaPercent }, errorDeltaPercent, verdict: "HEALTHY"
+  })));
   const list = await api.get(path).expect(200);
   expect(list.body).toContainEqual({ key: old, name: base.name, state: base.state });
   const overview = await api.get(path).query({ view: "overview" }).expect(200);
-  expect(overview.body).toContainEqual({ ...base, key: old, stale: true });
-  expect(overview.body).toContainEqual({ ...base, key: recent, stale: false });
-  expect(overview.body).toContainEqual({ ...base, key: canary, state: "CANARY", canaryStage: 5, stale: false });
+  expect(overview.body).toContainEqual({ ...base, key: old, stale: true, errorDeltaPercent: 0 });
+  expect(overview.body).toContainEqual({ ...base, key: recent, stale: false, errorDeltaPercent: null });
+  expect(overview.body).toContainEqual({ ...base, key: canary, state: "CANARY", canaryStage: 5, stale: false, errorDeltaPercent: null });
   const filtered = await api.get(path).query({
     view: "overview", stale: "true", state: "ACTIVE", criticality: "critical"
   }).expect(200);
-  expect(filtered.body.filter((flag) => overviewKeys.includes(flag.key))).toEqual([{ ...base, key: old, stale: true }]);
+  expect(filtered.body.filter((flag) => overviewKeys.includes(flag.key))).toEqual([{ ...base, key: old, stale: true, errorDeltaPercent: 0 }]);
   await api.get(path + "?view=invalid").expect(400);
   await api.get(path + "?view=overview&view=overview").expect(400);
 });
@@ -122,6 +129,25 @@ test("both evaluation methods reflect each saved change and preserve seeded deci
   });
   await checkDecision("new-checkout-flow", { reason: "OVERRIDE_ALLOWED" }, "qa_user_1");
   await checkDecision("ai-recommendations", { reason: "FLAG_TRIPPED_SAFE_MODE" }, "qa_user_1");
+});
+
+test("switching off during a trip or canary preserves the recovery requirement", async () => {
+  const key = "paused-recovery";
+  await api.post(path).send({ ...demo, key, rolloutPercent: 40 }).expect(201);
+  await move(key, "ACTIVE").expect(200);
+  await move(key, "TRIPPED").expect(200);
+  for (const source of ["TRIPPED", "CANARY"]) {
+    await api.get(path + "/" + key).expect(200).expect(({ body }) => expect(body.state).toBe(source));
+    await move(key, "OFF").expect(200);
+    await move(key, "ACTIVE").expect(409);
+    await move(key, "DRAFT").expect(409);
+    await api.patch(path + "/" + key).send({ rolloutPercent: 100 }).expect(409);
+    await move(key, "CANARY").expect(409);
+    await move(key, "CANARY", { acknowledgeTrip: true, canaryStage: 25 }).expect(409);
+    await move(key, "CANARY", { acknowledgeTrip: true }).expect(200);
+    await checkDecision(key, { flagState: "CANARY", effectivePercent: 5 });
+    await move(key, "CANARY", { canaryStage: 25 }).expect(409);
+  }
 });
 
 test("rejected transitions preserve state and history until both canary stages have evidence", async () => {

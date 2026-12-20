@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { Flag, RefreshCw } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import FlagForm from "../components/FlagForm.jsx";
+import FlagLifecycle from "../components/FlagLifecycle.jsx";
+import WorkspaceControls, { DemoReset } from "../components/WorkspaceControls.jsx";
 import { loadOverview } from "../api/client.js";
 
 const button = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50";
@@ -10,7 +14,7 @@ const tones = {
   TRIPPED: "bg-red-50 text-red-800"
 };
 
-function WorkspaceSummary({ workspace }) {
+function WorkspaceSummary({ workspace, flags, refresh }) {
   const { summary, emergencyDegradeMode, emergencyReason } = workspace;
   const { byState, byCriticality } = summary;
   const totals = [
@@ -25,9 +29,10 @@ function WorkspaceSummary({ workspace }) {
       }`}>
         <h2 className="mr-auto font-semibold">{workspace.name}</h2>
         <strong className="text-sm">Emergency mode {emergencyDegradeMode ? "on" : "off"}</strong>
+        <WorkspaceControls flags={flags} enabled={emergencyDegradeMode} refresh={refresh} />
         {emergencyDegradeMode && emergencyReason && <p className="w-full wrap-anywhere">{emergencyReason}</p>}
       </div>
-      <dl className="panel mt-4 grid grid-cols-2 gap-4 p-5 sm:grid-cols-4 lg:grid-cols-7">
+      <dl className="panel totals mt-4 grid grid-cols-2 gap-4 p-5 sm:grid-cols-4 lg:grid-cols-7">
         {totals.map(([label, count]) => (
           <div key={label}>
             <dt className="text-sm text-slate-600">{label}</dt>
@@ -39,12 +44,20 @@ function WorkspaceSummary({ workspace }) {
   );
 }
 
-function FlagRow({ flag }) {
+function FlagRow({ flag, refresh }) {
+  const delta = flag.errorDeltaPercent;
   return (
-    <li className="grid items-center gap-3 px-6 py-5 sm:grid-cols-[2fr_1fr_1fr_1fr]">
+    <li className="grid items-center gap-3 px-6 py-5 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_8rem]">
       <div className="min-w-0 wrap-anywhere">
-        <h3 className="font-semibold">{flag.name}</h3>
+        <h3 className="font-semibold">
+          <Link to={"/flags/" + encodeURIComponent(flag.key)} className="text-indigo-700 hover:underline">
+            {flag.name}
+          </Link>
+        </h3>
         <code className="text-xs text-slate-600">{flag.key}</code>
+        <p className="mt-1 text-xs tabular-nums text-slate-600" title="Latest treatment minus control error rate in percentage points">
+          Error delta {delta == null ? "unavailable" : (delta > 0 ? "+" : "") + Number(delta.toFixed(3)) + " pp"}
+        </p>
       </div>
       <div>
         <span className={`rounded-md px-2 py-1 text-xs font-bold ${tones[flag.state] ?? "bg-slate-100 text-slate-700"}`}>
@@ -63,13 +76,14 @@ function FlagRow({ flag }) {
         </div>
         {flag.canaryStage != null && <p className="mt-1 text-xs text-indigo-800">Canary stage {flag.canaryStage}%</p>}
       </div>
+      <FlagLifecycle flag={flag} overview refresh={refresh} />
     </li>
   );
 }
 
 const defaults = { search: "", state: "", criticality: "", stale: false };
 
-function FlagList({ flags, states, filters, setFilters }) {
+function FlagList({ flags, states, filters, setFilters, refresh }) {
   const search = filters.search.trim().toLowerCase();
   const visible = flags.filter((flag) =>
     (flag.name.toLowerCase().includes(search) || flag.key.toLowerCase().includes(search)) &&
@@ -111,7 +125,7 @@ function FlagList({ flags, states, filters, setFilters }) {
       </div>
       {visible.length ? (
         <ul className="divide-y divide-slate-100">
-          {visible.map((flag) => <FlagRow key={flag.key} flag={flag} />)}
+          {visible.map((flag) => <FlagRow key={flag.key} flag={flag} refresh={refresh} />)}
         </ul>
       ) : <p className="p-10 text-center">{flags.length ? "No matching flags" : "No flags yet"}</p>}
     </section>
@@ -119,10 +133,12 @@ function FlagList({ flags, states, filters, setFilters }) {
 }
 
 export default function ControlOverview() {
+  const navigate = useNavigate();
   const [filters, setFilters] = useState(defaults);
   const [version, setVersion] = useState(0);
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,7 +152,8 @@ export default function ControlOverview() {
     return () => controller.abort();
   }, [version]);
 
-  function refresh() {
+  function refresh(confirmed = false) {
+    setSaved(confirmed);
     setData(null);
     setFailed(false);
     setVersion((current) => current + 1);
@@ -146,19 +163,25 @@ export default function ControlOverview() {
     <main className="mx-auto max-w-6xl px-5 py-10 md:px-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold tracking-tight">Control overview</h1>
-        {data && <button className={button + " flex items-center gap-2"} onClick={refresh}>
-          <RefreshCw size={16} /> Refresh
-        </button>}
+        {(data || failed) && <DemoReset refresh={refresh} />}
+        {data && <div className="flex flex-wrap items-center gap-3">
+          <button className={button + " flex items-center gap-2"} onClick={() => refresh()}>
+            <RefreshCw size={16} /> Refresh
+          </button>
+          <FlagForm mode="create" onSaved={(flag) => navigate("/flags/" + encodeURIComponent(flag.key), {
+            state: { createdKey: flag.key }
+          })} />
+        </div>}
       </div>
       {failed && <div role="alert" className="panel mt-6 flex flex-wrap items-center gap-4 p-6">
-        Could not load the workspace and flags. Check the API connection.
-        <button className={button} onClick={refresh}>Retry</button>
+        {saved ? "Change saved. Could not refresh the workspace and flags." : "Could not load the workspace and flags. Check the API connection. If reset was interrupted, confirm Reset demo again."}
+        <button className={button} onClick={() => refresh(saved)}>Retry</button>
       </div>}
       {!data && !failed && <p role="status" className="mt-6">Loading overview…</p>}
       {data && <>
-        <WorkspaceSummary workspace={data.workspace} />
+        <WorkspaceSummary workspace={data.workspace} flags={data.flags} refresh={refresh} />
         <FlagList flags={data.flags} states={Object.keys(data.workspace.summary.byState)}
-          filters={filters} setFilters={setFilters} />
+          filters={filters} setFilters={setFilters} refresh={refresh} />
       </>}
     </main>
   );

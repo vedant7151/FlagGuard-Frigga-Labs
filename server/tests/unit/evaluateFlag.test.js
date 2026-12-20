@@ -57,6 +57,23 @@ test.each([[2, "control"], [3, "treatment"]])("partial rule uses its own bucket 
   expect(decide({ rules })).toMatchObject({ bucket: 2, effectivePercent: rolloutPercent, variant });
 });
 
+test.each([
+  { overrides: { allowUserIds: ["a"] } },
+  { rules: [rule] },
+  { rules: [{ ...rule, rolloutPercent: 3 }] }
+])("canary caps targeted treatment using the flag bucket for %j", (targeting) => {
+  const result = decide({ ...targeting, state: "CANARY", canaryStage: 5 });
+  expect(result).toMatchObject({ variant: "control", reason: "CANARY_CAP", bucket: 71, effectivePercent: 5 });
+});
+
+test("canary retains targeting inside the cohort and respects non-treatment decisions", () => {
+  const flag = { state: "CANARY", canaryStage: 25, rules: [rule] };
+  expect(decide(flag, { ...user, userId: "c" })).toMatchObject({ variant: "treatment", bucket: 17 });
+  expect(decide({ ...flag, rolloutPercent: 10 }, { ...user, userId: "c" }).variant).toBe("control");
+  expect(decide({ ...flag, overrides }).reason).toBe("OVERRIDE_BLOCKED");
+  expect(decide({ ...flag, rules: [{ ...rule, serveVariant: "fallback" }] }).variant).toBe("fallback");
+});
+
 test.each([[0, "control"], [71, "control"], [72, "treatment"], [100, "treatment"]])(
   "bucket stays fixed as rollout grows to %i", (rolloutPercent, variant) => {
     expect(decide({ rolloutPercent })).toMatchObject({ bucket: 71, effectivePercent: rolloutPercent, variant });

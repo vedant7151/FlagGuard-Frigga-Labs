@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Play, SlidersHorizontal } from "lucide-react";
+import { Play, SlidersHorizontal, ShieldCheck } from "lucide-react";
 import { listFlags, preview } from "../api/client.js";
 import TraceViewer from "../components/TraceViewer.jsx";
 
@@ -73,10 +73,21 @@ export default function Simulator() {
 
   return (
     <main className="mx-auto max-w-6xl px-5 py-10 md:px-10">
-      <h1 className="text-3xl font-bold tracking-tight">Preview as User</h1>
-      <p className="mt-2 mb-8 text-slate-600">See which variant a user receives and why.</p>
-      <div className="grid gap-6 md:grid-cols-[2fr_3fr]">
-        <form className="panel" onSubmit={run} onChange={clearPreview}>
+      <div className="preview-title">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Preview as User</h1>
+          <p className="mt-2 text-slate-600">See which variant a user receives and why.</p>
+        </div>
+        <span className="readonly"><ShieldCheck size={16} /> Read-only preview</span>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[5fr_7fr]">
+        <form className="panel settings" onSubmit={run} onChange={clearPreview}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              if (key && !busy) event.currentTarget.requestSubmit();
+            }
+          }}>
           <h2><SlidersHorizontal /> Preview settings</h2>
           <div className="grid gap-5 p-6">
             <label>Feature flag
@@ -91,11 +102,12 @@ export default function Simulator() {
               <label>Region<input name="region" placeholder="IN" /></label>
             </div>
             <label>Custom attributes <span className="text-slate-500 font-normal">(JSON)</span>
-              <textarea name="attributes" rows={4} spellCheck="false" placeholder={'{ "beta": true }'} />
+              <textarea name="attributes" rows={3} spellCheck="false" placeholder={'{ "beta": true }'} />
             </label>
             {(loadError || error) && <p role="alert" className="text-sm text-red-700">{loadError || error}</p>}
             <button disabled={!key || busy} className="flex items-center justify-center gap-2 rounded-lg bg-indigo-600 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
               <Play size={16} fill="currentColor" />{busy ? "Evaluating…" : "Run preview"}
+              <kbd aria-hidden="true">Ctrl + Enter</kbd>
             </button>
           </div>
         </form>

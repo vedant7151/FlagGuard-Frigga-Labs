@@ -24,11 +24,18 @@ const fixtures = [
   ...filters, ...fields
 }));
 const fixtureIds = { _id: { $in: fixtures.map((row) => row._id) } };
+const linkedSource = source + "-links";
+const linked = ["CONFIG", "CONFIG", "AUTO_TRIPPED"].map((action) => ({
+  _id: new mongoose.Types.ObjectId(), action, source: linkedSource, flagKey: "audit-link",
+  createdAt: new Date(2000), actor: "tester", isConfigChange: action === "CONFIG"
+}));
+linked[2].after = { lastTripSnapshot: { precedingChange: { auditId: linked[1]._id } } };
+fixtureIds._id.$in.push(...linked.map((row) => row._id));
 
 beforeAll(async () => {
   await connectDatabase("mongodb://127.0.0.1:27017/flagguard_test");
   if (mongoose.connection.name !== "flagguard_test") throw new Error("Unsafe database");
-  await AuditLog.insertMany(fixtures);
+  await AuditLog.insertMany([...fixtures, ...linked]);
 });
 
 afterAll(async () => {
@@ -37,6 +44,15 @@ afterAll(async () => {
   } finally {
     await disconnectDatabase();
   }
+});
+
+test("links a trip across equal-time page boundaries without linking unrelated changes", async () => {
+  const query = { source: linkedSource, limit: 1 };
+  const trip = (await api.get(path).query(query).expect(200)).body;
+  const change = (await api.get(path).query({ ...query, before: trip.nextBefore }).expect(200)).body;
+  const other = (await api.get(path).query({ ...query, before: change.nextBefore }).expect(200)).body;
+  expect(trip.events[0].correlation.changeRef).toBe(change.events[0].correlation.changeRef);
+  expect(other.events[0]).not.toHaveProperty("correlation");
 });
 
 test("returns workspace events without database fields", async () => {

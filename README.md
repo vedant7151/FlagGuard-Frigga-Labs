@@ -16,7 +16,7 @@ Open [Preview as User](http://localhost:5173/simulator). The root URL redirects 
 
 Open [Control overview](http://localhost:5173/overview) to check emergency mode and flag states. Search by name or key and filter by state, criticality or stale status. Workspace totals include archived flags and stay fixed while filtering. **Refresh** reads the workspace and flag list again. These separate reads can reflect slightly different moments.
 
-The read-only dashboard uses `GET /api/workspace` and `GET /api/flags?view=overview`. The optional view adds criticality, configured rollout, canary stage when present and a stale indicator for flags at full rollout for at least 30 days. Configured rollout does not measure actual exposure. The default flag list still returns key, name and state.
+The dashboard uses `GET /api/workspace` and `GET /api/flags?view=overview`. The optional view adds criticality, configured rollout, canary stage when present and a stale indicator for flags at full rollout for at least 30 days. Configured rollout does not measure actual exposure. The default flag list still returns key, name and state.
 
 Defaults use MongoDB at `mongodb://127.0.0.1:27017/flagguard`. To override them, copy the relevant workspace's `.env.example` to `.env` in the same folder and restart both servers. Match server `CLIENT_ORIGIN` to the browser origin and client `VITE_API_BASE_URL` to the API including `/api`. Keep credentials on the server. The client URL is public.
 
@@ -75,7 +75,54 @@ Use the transition endpoint for state changes. A TRIPPED flag requires `{"target
 
 Flag changes queue audit events with the flag write. Pending events retry on server restart. Actor names are self-reported. Keep this unauthenticated API local.
 
+## Manage flags in the local demo
+
+In **Control overview**, select **Create flag**. Supply a permanent lowercase kebab-case key (3–64 characters), name, control, treatment and safe fallback. The server creates a draft at 0% rollout. The audit actor defaults to `local`. You can include a reason for each change.
+
+On the detail page, **Edit flag** updates basic settings and variant values. An assigned owner can be replaced but cannot be cleared. Changes can affect evaluations immediately. Saving during CANARY resets the healthy window count. Rollout, guardrail thresholds and targeting rules stay unchanged.
+
+**Archive flag** requires confirmation and is available for DRAFT, ACTIVE, TRIPPED and OFF. Archived records are read-only and retain their history. If a save succeeds but the page cannot refresh, **Retry** only reloads the flag. Keep this unauthenticated demo local.
+
+### Configure targeting and guardrails
+
+1. Open a flag and select **Edit targeting**. Use the slider or enter an integer from 0 through 100. Rollout is locked during TRIPPED and CANARY. Enter one user ID per line. Blocking takes precedence over allowing.
+2. Add and reorder rules. All conditions in a rule must match. Use dot-separated attributes such as `org.plan`. Enter JSON values such as `"pro"`, `42` or `true`. Use a nonempty array such as `["IN","SG"]` for `in` and `not_in`. Choose a variant and optional rule rollout. Removing every rule and saving clears the list.
+3. Save targeting before opening another editor. Use **Edit guardrails** to review the fallback and change thresholds. Use **Edit flag** to change the fallback itself. The server stores the treatment error limit for reference. It uses error delta and latency to detect regressions after checking sample size and shared outages.
+4. Check the decision in Preview as User. **Copy command** on Flag Detail copies a shell example for `demo-user` using the configured API address. Copying does not send an evaluation request.
+
+### Emergency mode and monitoring
+
+**Enable emergency mode** in Control Overview requires an actor, reason and confirmation. Every non-critical flag serves fallback, even for allowed users. The impact estimate uses all flags regardless of filters. OFF, TRIPPED and ARCHIVED flags already serve fallback. Critical flags retain their normal evaluation. **Disable emergency mode** resumes normal evaluation.
+
+The overview's error delta is the latest recorded treatment error rate minus the control rate, in percentage points. Missing measurements are unavailable. In Live traffic, compare error rates and p95 latency over recent windows, oldest first. The table provides exact window times and separates missing samples from zero. The breach meter and latest verdict come from the server.
+
+## Enable, stop and recover a flag
+
+Open a DRAFT or normally disabled OFF flag from **Control overview** and select **Enable** to activate its configured rollout. Every lifecycle action requires an actor, a reason and confirmation. Check the flag key in the dialog before confirming.
+
+Switching from TRIPPED or CANARY to OFF pauses recovery. The flag serves fallback and its rollout stays locked. Acknowledge the trip again to restart at 5%. The server rejects direct activation and a return to DRAFT during this pause.
+
+During recovery, all treatment decisions share the same flag bucket limit, including allowed users and matching rules. The lower of the configured rollout and the current canary stage sets this limit. Preview shows `CANARY_CAP` when the limit overrides targeted treatment. A 5% stage admits buckets 0–4, so a small sample of users can have a different observed percentage.
+
+For ACTIVE, WARNING or CANARY flags, **Manual kill** in the overview or on the detail page switches evaluations to fallback and records a trip. To restore the saved rollout, open the flag details and follow these steps.
+
+1. Select **Start canary at 5%**, acknowledge the trip and confirm.
+2. After a healthy measurement at 5%, select **Refresh evidence** and **Advance to 25%**.
+3. Collect a new healthy measurement at 25%, refresh the evidence and select **Promote to active**.
+
+Use [Live traffic](http://localhost:5173/traffic) to generate measurements in a disposable demo workspace. The server validates each transition. A regression during a canary can trip the flag again. After a conflict or lost response, use **Refresh state** to check what happened. If the change was saved but the refresh failed, **Retry** only repeats the read.
+
+## Inspect a flag
+
+Select a flag name in [Control overview](http://localhost:5173/overview) or open [checkout details](http://localhost:5173/flags/new-checkout-flow). The page uses `GET /api/flags/:key` to show the configured rollout, fallback, guardrails and up to ten recent measurement windows. Times use your local time zone. Error rates are percentages and the error delta uses percentage points (pp).
+
+The last trip remains visible during recovery when a snapshot is available. A preceding configuration change provides timing context and does not establish the cause. Missing measurements appear as **Unavailable**. Select **Back to overview** to inspect another flag.
+
 ## Inspect audit history
+
+Linked automatic trips and configuration changes share a change reference even when they appear on different pages. A reference identifies the recorded preceding change without proving causation. Older demo trips need their original measurement window for reconstruction.
+
+Apply filters before choosing **Export Markdown** or **Export JSON**. Each export includes loaded events and all remaining matching pages from the current timeline. Reapply filters first to include newly arrived events. Changing pages or filters cancels an in-progress export. A failed export does not download partial data. Files omit raw snapshots but include summaries, actors, timestamps, available verdicts and correlation information. Review these before sharing.
 
 Open the [Audit timeline](http://localhost:5173/audit) to review changes in local time. Leave the flag key blank to include workspace events. Enter exact, case-sensitive filters and select **Apply filters**. Choose **View details** to compare recorded snapshots and inspect metadata when available. **Load older events** keeps the applied filters. **Clear** returns to the latest unfiltered events.
 
@@ -127,6 +174,10 @@ Run `npm test -w server -- tests/integration/telemetry.test.js` for the telemetr
 
 Use a disposable local ShopFlow workspace. The simulator saves real telemetry and can trip a flag. Emergency mode affects all users of non-critical flags, including users on allow lists. Critical flags still follow their own guardrails.
 
+Open [Live traffic](http://localhost:5173/traffic) and choose an ACTIVE, WARNING or CANARY flag. Select normal traffic, a bad deployment, a shared outage or a low sample, then choose 1–5 batches. Only **Run simulation** sends traffic. The server stops early if the flag trips. Each saved batch shows the server verdict, measurements, breach count and resulting state.
+
+If a run is interrupted, earlier batches may already be saved. Check **Flag details** before running again. **Refresh flag** reads current state without resending traffic. Leaving the page does not cancel a submitted run. Preview as User remains read-only.
+
 Start with a healthy ACTIVE checkout and emergency mode off. Check the workspace totals by state and criticality, including archived flags. Then toggle emergency mode and simulate three consecutive regressions.
 
 ```powershell
@@ -143,6 +194,8 @@ Expect WARNING, WARNING, then TRIPPED. The simulator stops at a trip. Choose 1�
 
 ### Restore the ShopFlow demo
 
+In Control Overview or Live traffic, choose **Reset demo**, enter the actor and type `RESET_SHOPFLOW`. Confirm only in a disposable workspace. If an interrupted reset blocks normal reads, the confirmation remains available from the load error screen.
+
 **Reset replaces edits, telemetry and audit history for seeded flag keys.** It restores the demo workspace settings and disables emergency mode. Custom flags and their history survive. To keep your edits, use the manual canary recovery steps above instead.
 
 ```powershell
@@ -153,6 +206,26 @@ Production rejects reset with HTTP 403. If reset is interrupted, workspace reque
 
 ## Checks and limits
 
-Run `npm test -w client` for UI tests and `npm run build` for the production client. Run `npm test -w server -- tests/integration/flags.test.js` for the management workflow or `npm test -w server` for all backend checks. Use a disposable local MongoDB database named `flagguard_test`. Tests clear flags, workspaces and audit records for the management fixtures. Server test files run sequentially to avoid overlapping cleanup.
+Run the release checks from the repository root in order. Stop on failure and record skipped tests separately. The last three commands require a disposable local MongoDB database named `flagguard_test`. Integration tests clear fixture records and run sequentially to avoid overlapping cleanup.
 
-This unauthenticated demo is for local development with one workspace. Preview is read-only. It does not generate traffic or modify flags. Production hosting of the client needs an index.html fallback for /simulator.
+| Step | Command | What to verify |
+| --- | --- | --- |
+| 1 | `npm test -w client` | UI workflows pass with mocked HTTP requests |
+| 2 | `npm run build` | Vite produces the production client |
+| 3 | `npm test -w server -- tests/unit` | Isolated domain and service tests pass |
+| 4 | `npm test -w server -- tests/integration/flags.test.js` | Flag management and overview queries pass against MongoDB |
+| 5 | `npm test -w server -- tests/integration/audit.test.js` | Audit filters, pagination and correlation pass against MongoDB |
+| 6 | `npm test -w server` | The complete backend suite passes |
+
+For a separate browser check, open the seeded demo at narrow and wide widths. Navigate from Control Overview to Flag Detail with the keyboard, open and cancel an editor, compare chart values with the measurements table in Live traffic, and check the filtered audit export. Record browser results separately from automated tests.
+
+This single-workspace demo has no authentication, SSO or role-based access controls. Preview is read-only. Telemetry comes from REST submissions and simulations. Live APM connectors and multi-region synchronization are outside this demo. Hosting the client requires an index.html fallback for direct links.
+
+## CodeZero implementation notes
+
+| Task | How CodeZero helped | Independent check | Outcome |
+| --- | --- | --- | --- |
+| Targeting | Added rule ordering and typed JSON inputs | Client tests compared submitted rule IDs and mixed values and tried unsafe paths | Reordering preserved types and unsafe paths were rejected |
+| Workspace recovery | Added confirmation and a reset path during interrupted reads | Mocked invalid confirmation, success and HTTP 403, 409 and 503 | Invalid confirmation sent no request and the UI surfaced server errors |
+| Audit correlation | Added references to earlier changes | Server unit tests checked unrelated flags, missing evidence and later changes | Only eligible recorded changes were linked in the unit fixtures |
+| Incident export | Added filtered downloads | Client tests simulated multiple pages, repeated cursors, cancellation and private snapshot fields | The export followed valid cursors and excluded raw snapshots |

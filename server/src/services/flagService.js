@@ -78,7 +78,8 @@ export async function forUpdate(key) {
 export async function patchFlag(key, { actor, reason, ...changes }) {
   const flag = await forUpdate(key);
   const before = publicFlag(flag);
-  if (["TRIPPED", "CANARY"].includes(flag.state) && changes.rolloutPercent !== undefined) {
+  const locked = ["TRIPPED", "CANARY"].includes(flag.state) || flag.runtime?.recoveryPaused;
+  if (locked && changes.rolloutPercent !== undefined) {
     throw new InvalidTransitionError("Rollout is locked during trip and recovery.");
   }
   for (const field of ["overrides", "guardrails"]) {

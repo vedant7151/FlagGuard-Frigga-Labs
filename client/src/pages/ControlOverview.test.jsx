@@ -34,6 +34,15 @@ afterEach(() => {
   window.history.replaceState({}, "", "/");
 });
 
+test("shows signed deltas, measured zero and missing measurements", async () => {
+  fetchData.mockImplementation(async (url) => Response.json(url.endsWith("/workspace") ? workspace :
+    flags.map((item, index) => ({ ...item, errorDeltaPercent: [1.5, 0, null][index] }))));
+  render(<App />);
+  await screen.findByText("Error delta +1.5 pp");
+  screen.getByText("Error delta 0 pp");
+  screen.getByText("Error delta unavailable");
+});
+
 test("shows workspace status and distinguishes configured rollout from canary stage", async () => {
   render(<App />);
   await screen.findByText("Test shop");

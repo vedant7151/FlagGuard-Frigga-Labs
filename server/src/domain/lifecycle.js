@@ -14,20 +14,28 @@ export class InvalidTransitionError extends Error {}
 export function transition(flag, command, now = new Date()) {
   const { state, runtime = {} } = flag;
   const { targetState, actor, reason, acknowledgeTrip, canaryStage } = command;
-  if (!transitions[state]?.includes(targetState)) {
+  const paused = state === "OFF" && runtime.recoveryPaused;
+  const allowed = paused ? ["CANARY", "ARCHIVED"] : transitions[state];
+  if (paused && !allowed.includes(targetState)) {
+    throw new InvalidTransitionError("Recovery paused. Acknowledge the trip and restart CANARY at 5%.");
+  }
+  if (!allowed?.includes(targetState)) {
     const hint = state === "TRIPPED" ? " Acknowledge the trip and start CANARY at 5%." : "";
     throw new InvalidTransitionError(`Cannot transition from ${state} to ${targetState}.${hint}`);
   }
 
   const next = {
     ...flag, state: targetState, canaryStage: null,
-    runtime: { ...runtime, canaryHealthyWindows: 0 }
+    runtime: {
+      ...runtime, canaryHealthyWindows: 0,
+      recoveryPaused: targetState === "OFF" && ["TRIPPED", "CANARY"].includes(state)
+    }
   };
   if (targetState === "TRIPPED") {
     if (state !== "CANARY") next.savedRolloutPercent = flag.rolloutPercent;
     next.lastTripSnapshot = { trippedAt: now, triggerReason: reason, acknowledged: false };
   }
-  if (targetState === "CANARY" && state === "TRIPPED") {
+  if (targetState === "CANARY" && (state === "TRIPPED" || paused)) {
     if (!acknowledgeTrip || !actor || (canaryStage ?? 5) !== 5) {
       throw new InvalidTransitionError("Acknowledge the trip to start CANARY at 5%.");
     }
