@@ -56,11 +56,14 @@ const flagSchema = new mongoose.Schema({
     canaryHealthyWindows: { type: Number, default: 0 },
     sharedOutageDetected: { type: Boolean, default: false },
     lastVerdict: String,
-    lastEvaluatedAt: Date
+    lastEvaluatedAt: Date,
+    lastWindowEnd: Date,
+    canaryStageStartedAt: Date
   },
   lastTripSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
   atFullRolloutSince: { type: Date, default: null },
-  pendingAudit: { type: [mongoose.Schema.Types.Mixed], select: false }
+  pendingAudit: { type: [mongoose.Schema.Types.Mixed], select: false },
+  pendingWindow: { type: mongoose.Schema.Types.Mixed, select: false }
 }, { timestamps: true, optimisticConcurrency: true });
 
 export const Flag = mongoose.model("Flag", flagSchema);

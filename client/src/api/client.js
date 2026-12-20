@@ -11,6 +11,22 @@ export function listFlags(signal) {
   return request("/flags", { signal });
 }
 
+export async function loadOverview(signal) {
+  const [workspace, flags] = await Promise.all([
+    request("/workspace", { signal }),
+    request("/flags?view=overview", { signal })
+  ]);
+  return { workspace, flags };
+}
+
+export function listAuditEvents({ flagKey, action, source, before }, signal) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries({ flagKey, action, source, before })) {
+    if (value) query.set(key, value);
+  }
+  return request(query.size ? "/audit?" + query : "/audit", { signal });
+}
+
 export function preview(flagKey, context, signal) {
   return request("/evaluate", {
     method: "POST",

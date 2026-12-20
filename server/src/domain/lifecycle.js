@@ -49,5 +49,6 @@ export function transition(flag, command, now = new Date()) {
     }
   }
   if (targetState === "ACTIVE") next.runtime.consecutiveBreaches = 0;
+  next.runtime.canaryStageStartedAt = targetState === "CANARY" ? now : null;
   return next;
 }

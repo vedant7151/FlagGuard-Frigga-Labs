@@ -17,7 +17,8 @@ const demo = {
 const url = path + "/" + demo.key;
 const workflow = "management-workflow";
 const recovery = "management-recovery";
-const keys = [demo.key, workflow, recovery];
+const overviewKeys = ["overview-old", "overview-new", "overview-canary"];
+const keys = [demo.key, workflow, recovery, ...overviewKeys];
 
 async function cleanup() {
   if (mongoose.connection.name !== "flagguard_test") throw new Error("Unsafe database");
@@ -39,6 +40,30 @@ afterAll(async () => {
   } finally {
     await disconnectDatabase();
   }
+});
+
+test("overview adds only public rollout fields and shares the stale filter cutoff", async () => {
+  const [old, recent, canary] = overviewKeys;
+  const base = { name: "Overview", criticality: "critical", state: "ACTIVE", rolloutPercent: 100 };
+  const fixture = { ...demo, ...base, savedRolloutPercent: 100 };
+  const daysAgo = (days) => new Date(Date.now() - days * 86400000);
+  await Flag.create([
+    { ...fixture, key: old, atFullRolloutSince: daysAgo(30) },
+    { ...fixture, key: recent, atFullRolloutSince: daysAgo(29) },
+    { ...fixture, key: canary, state: "CANARY", canaryStage: 5 }
+  ]);
+  const list = await api.get(path).expect(200);
+  expect(list.body).toContainEqual({ key: old, name: base.name, state: base.state });
+  const overview = await api.get(path).query({ view: "overview" }).expect(200);
+  expect(overview.body).toContainEqual({ ...base, key: old, stale: true });
+  expect(overview.body).toContainEqual({ ...base, key: recent, stale: false });
+  expect(overview.body).toContainEqual({ ...base, key: canary, state: "CANARY", canaryStage: 5, stale: false });
+  const filtered = await api.get(path).query({
+    view: "overview", stale: "true", state: "ACTIVE", criticality: "critical"
+  }).expect(200);
+  expect(filtered.body.filter((flag) => overviewKeys.includes(flag.key))).toEqual([{ ...base, key: old, stale: true }]);
+  await api.get(path + "?view=invalid").expect(400);
+  await api.get(path + "?view=overview&view=overview").expect(400);
 });
 
 test("management validates requests and keeps archived records", async () => {

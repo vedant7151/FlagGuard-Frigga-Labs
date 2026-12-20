@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { states } from "../domain/lifecycle.js";
+import { scenarios } from "../domain/simulator.js";
 import { invalidRequest } from "./errorHandler.js";
 
 const flagKey = z.string().min(3).max(64).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -41,6 +42,8 @@ export function validateEvaluation(req, res, next) {
 }
 
 const text = z.string().trim().min(1).max(256);
+export const resetSchema = z.strictObject({ actor: text, confirm: z.literal("RESET_SHOPFLOW") });
+export const emergencySchema = z.strictObject({ enabled: z.boolean(), actor: text, reason: text });
 const scalar = z.union([text, z.number(), z.boolean()]);
 const percent = z.number().int().min(0).max(100);
 const criticality = z.enum(["critical", "non-critical"]);
@@ -74,7 +77,9 @@ const editable = z.strictObject({
 const attribution = { actor: text.default("local"), reason: text.optional() };
 export const flagSchemas = {
   key: z.strictObject({ key: flagKey }),
-  filters: z.strictObject({ state: z.enum(states), criticality, stale: z.enum(["true", "false"]) }).partial(),
+  filters: z.strictObject({
+    state: z.enum(states), criticality, stale: z.enum(["true", "false"]), view: z.literal("overview")
+  }).partial(),
   create: editable.extend({ key: flagKey, ...attribution }),
   patch: editable.partial().extend(attribution).refine((data) =>
     Object.keys(data).some((key) => Object.hasOwn(editable.shape, key))),
@@ -83,6 +88,29 @@ export const flagSchemas = {
     acknowledgeTrip: z.boolean().optional(), canaryStage: z.union([z.literal(5), z.literal(25)]).optional()
   }),
   archive: z.strictObject(attribution)
+};
+
+export const simulationSchema = z.strictObject({
+  scenario: z.enum(scenarios),
+  batches: z.int().min(1).max(5).default(1)
+});
+
+const sample = z.strictObject({
+  requests: z.int().nonnegative(),
+  errors: z.int().nonnegative(),
+  p95LatencyMs: z.number().finite().nonnegative()
+}).refine((stats) => stats.errors <= stats.requests);
+const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
+
+export const telemetrySchemas = {
+  window: z.strictObject({
+    flagKey, windowStart: instant, windowEnd: instant,
+    control: sample, treatment: sample, notes: z.string().trim().max(500).optional()
+  }).refine(({ windowStart, windowEnd }) => windowStart < windowEnd && windowEnd.getTime() <= Date.now()),
+  params: z.strictObject({ flagKey }),
+  query: z.strictObject({
+    limit: z.string().regex(/^(?:[1-9][0-9]?|100)$/).transform(Number).default(10)
+  })
 };
 
 export function validateFlag(schema, source = "body") {

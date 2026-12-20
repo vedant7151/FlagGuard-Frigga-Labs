@@ -4,10 +4,32 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { demoFlags } from "../../../server/src/seed/demo.js";
 import { evaluateFlag } from "../../../server/src/domain/evaluateFlag.js";
 import App from "../App.jsx";
+import { previewCases } from "../../../scripts/previewCases.js";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test("browser walkthrough submits the same user context to both API methods", async () => {
+  const posts = [];
+  vi.stubGlobal("fetch", async (url, request) => {
+    if (url.endsWith("/flags")) return Response.json(demoFlags.map(({ key }) => ({ key })));
+    const { flag, ...context } = Object.fromEntries(new URL(url, window.location.href).searchParams);
+    const data = request?.body ? JSON.parse(request.body) : { flagKey: flag, context };
+    if (request?.body) posts.push(data);
+    const item = demoFlags.find((entry) => entry.key === data.flagKey);
+    return Response.json(evaluateFlag(item, data.context, { emergencyDegradeMode: false }));
+  });
+  render(<App />);
+  const results = await previewCases();
+  expect(posts).toHaveLength(5);
+  results.forEach(({ query, displayed, decision }, index) => {
+    const { flag, ...context } = query;
+    expect(posts[index]).toEqual({ flagKey: flag, context });
+    expect(displayed.trace).toEqual(decision.trace);
+    expect(displayed.labels).toEqual([decision.variant, decision.flagState]);
+  });
 });
 
 test("the debugger displays seeded server decisions and traces across remounts", async () => {

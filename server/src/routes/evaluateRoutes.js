@@ -1,3 +1,4 @@
+import { workspaceAccess } from "../middleware/workspaceAccess.js";
 import { Router } from "express";
 import { validateEvaluation } from "../middleware/validation.js";
 import { evaluateByKey } from "../services/evaluationService.js";
@@ -12,5 +13,5 @@ async function evaluate(req, res) {
   res.json(decision);
 }
 
-evaluateRoutes.get("/", validateEvaluation, evaluate);
-evaluateRoutes.post("/", validateEvaluation, evaluate);
+evaluateRoutes.get("/", validateEvaluation, workspaceAccess(evaluate));
+evaluateRoutes.post("/", validateEvaluation, workspaceAccess(evaluate));

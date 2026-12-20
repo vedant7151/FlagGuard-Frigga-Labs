@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "concurrently --kill-others --names server,client \"npm run dev -w server\" \"npm run dev -w client\"",
     "seed": "npm run seed -w server",
+    "verify:preview": "node scripts/verifyPreview.js",
     "test": "npm test --workspaces",
     "build": "npm run build -w client"
   },

@@ -1,7 +1,7 @@
 import { Flag } from "../models/Flag.js";
 import { Workspace } from "../models/Workspace.js";
 
-const workspace = { slug: "default", name: "ShopFlow Storefront" };
+export const demoWorkspace = { slug: "default", name: "ShopFlow Storefront" };
 
 export const demoFlags = [
   {
@@ -77,7 +77,7 @@ async function insertMissing(Model, filter, data) {
 
 export async function seedDemo() {
   await Promise.all([Workspace.init(), Flag.init()]);
-  const workspaceCount = await insertMissing(Workspace, { slug: workspace.slug }, workspace);
+  const workspaceCount = await insertMissing(Workspace, { slug: demoWorkspace.slug }, demoWorkspace);
   let flagCount = 0;
   for (const flag of demoFlags) {
     flagCount += await insertMissing(Flag, { key: flag.key }, flag);
