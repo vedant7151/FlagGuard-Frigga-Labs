@@ -2,7 +2,11 @@
   "name": "@flagguard/server",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "scripts": {
+    "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "seed": "node src/seed/index.js",
     "test": "vitest run --no-file-parallelism --passWithNoTests"

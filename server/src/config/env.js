@@ -2,6 +2,7 @@ import { loadEnvFile } from "node:process";
 import { z } from "zod";
 
 const schema = z.object({
+  HOST: z.string().trim().min(1).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\/[^/\s?#]+(?:\/[^/\s?#]*)?(?:\?\S*)?$/)
     .default("mongodb://127.0.0.1:27017/flagguard"),
@@ -19,5 +20,7 @@ export function loadConfig() {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  return schema.parse(process.env);
+  const config = schema.parse(process.env);
+  config.HOST ??= config.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1";
+  return config;
 }

@@ -34,12 +34,12 @@ try {
   await retryWorkspaceAudit();
   stage = "opening the HTTP port";
   const server = await new Promise((resolve, reject) => {
-    const listener = app.listen(config.PORT, "127.0.0.1", (error) => {
+    const listener = app.listen(config.PORT, config.HOST, (error) => {
       if (error) reject(error);
       else resolve(listener);
     });
   });
-  console.log(`FlagGuard API listening at http://127.0.0.1:${config.PORT}`);
+  console.log(`FlagGuard API listening on ${config.HOST} port ${config.PORT}`);
   process.once("SIGINT", () => shutdown(server));
   process.once("SIGTERM", () => shutdown(server));
 } catch (error) {
