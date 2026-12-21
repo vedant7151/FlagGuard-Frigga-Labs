@@ -1,5 +1,6 @@
 import { Flag, ScanEye, LayoutDashboard, Activity, History, Store } from "lucide-react";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Analytics } from "@vercel/analytics/react";
 import AuditTimeline from "./pages/AuditTimeline.jsx";
 import ControlOverview from "./pages/ControlOverview.jsx";
 import FlagDetail from "./pages/FlagDetail.jsx";
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="/flags/:key" element={<FlagDetail />} />
         </Routes>
       </div>
+      <Analytics />
     </BrowserRouter>
   );
 }
